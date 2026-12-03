@@ -92,7 +92,12 @@ def score(source_id: str, variants: list[str] | None = None) -> list[dict]:
     words = transcript["words"]
     variants = variants or list(cfg["clips"]["variants"])
 
-    raw = ask_claude(format_transcript(words), variants, cfg)
+    provider = scorer_provider(cfg)
+    console.print(f"scoring with {provider}")
+    if provider == "claude":
+        raw = ask_claude(format_transcript(words), variants, cfg)
+    else:
+        raw = ask_groq(words, variants, cfg)
     clips: list[dict] = []
     for cand in raw:
         if cand["variant"] not in variants:
@@ -132,13 +137,93 @@ def format_transcript(words: list[dict], max_words: int = 28) -> str:
     return "\n".join(lines)
 
 
-def ask_claude(transcript_text: str, variants: list[str], cfg: dict) -> list[dict]:
-    sc, vcfg = cfg["scoring"], cfg["clips"]["variants"]
+def scorer_provider(cfg: dict) -> str:
+    """claude | groq. 'auto' uses Claude when an Anthropic key is set, otherwise the free Groq model."""
+    choice = (config.env("SCORER") or cfg["scoring"].get("provider") or "auto").lower()
+    if choice == "auto":
+        return "claude" if config.env("ANTHROPIC_API_KEY") else "groq"
+    if choice not in ("claude", "groq"):
+        raise ValueError(f"scoring provider must be auto, claude or groq, got {choice!r}")
+    return choice
+
+
+def _request_text(transcript_text: str, variants: list[str], cfg: dict, n: int) -> str:
+    vcfg = cfg["clips"]["variants"]
     wanted = "\n".join(f"- {v}: {vcfg[v]['min_sec']}-{vcfg[v]['max_sec']} seconds long" for v in variants)
-    n = cfg["clips"]["candidates_per_source"]
-    user = (f"Propose up to {n} candidates in total, spread across these variants:\n{wanted}\n"
+    return (f"Propose up to {n} candidates in total, spread across these variants:\n{wanted}\n"
             f"The {vcfg.get('tiktok_rewards', {}).get('min_sec', 61)}s minimum for tiktok_rewards is strict "
             "(TikTok only pays for videos over one minute).\n\n<transcript>\n" + transcript_text + "\n</transcript>")
+
+
+def transcript_windows(words: list[dict], max_chars: int, overlap_sec: float) -> list[list[dict]]:
+    """Split words into consecutive windows of about max_chars of transcript text, overlapping by
+    overlap_sec so a moment that straddles a boundary still appears whole in one window."""
+    windows: list[list[dict]] = []
+    i = 0
+    while i < len(words):
+        chars, j = 0, i
+        while j < len(words) and chars < max_chars:
+            chars += len(words[j]["w"]) + 1
+            j += 1
+        windows.append(words[i:j])
+        if j >= len(words):
+            break
+        back_to = words[j - 1]["e"] - overlap_sec
+        k = j
+        while k > i + 1 and words[k - 1]["s"] > back_to:
+            k -= 1
+        i = k
+    return windows
+
+
+def ask_groq(words: list[dict], variants: list[str], cfg: dict) -> list[dict]:
+    """Free tier: Groq's open model reads the episode window by window (8K tokens/minute cap),
+    each window proposing its best few moments. Lower judgement quality than Claude."""
+    import time
+
+    import groq
+
+    g = cfg["scoring"]["groq"]
+    client = groq.Groq(max_retries=0)  # GROQ_API_KEY; retries handled below so long waits fail fast
+    windows = transcript_windows(words, g["window_chars"], g["overlap_sec"])
+    console.print(f"[dim]groq: {len(windows)} transcript windows[/]")
+    schema = {"name": "clip_candidates", "strict": True, "schema": CANDIDATE_SCHEMA}
+    out: list[dict] = []
+    for n, win in enumerate(windows, 1):
+        # gpt-oss works best with every instruction in the user turn (no system prompt)
+        prompt = SYSTEM + "\n\n" + _request_text(format_transcript(win), variants, cfg, g["candidates_per_window"])
+        for attempt in range(6):
+            try:
+                resp = client.chat.completions.create(
+                    model=g["model"],
+                    messages=[{"role": "user", "content": prompt}],
+                    response_format={"type": "json_schema", "json_schema": schema},
+                    reasoning_effort=g.get("reasoning_effort", "medium"),
+                    max_completion_tokens=g["max_completion_tokens"],
+                    temperature=0.4,
+                )
+                out += json.loads(resp.choices[0].message.content or "{}").get("candidates", [])
+                console.print(f"[dim]groq window {n}/{len(windows)}: ok[/]")
+                break
+            except groq.RateLimitError as e:
+                wait = float(e.response.headers.get("retry-after") or 30)
+                if wait > 180:
+                    raise RuntimeError(f"Groq free daily token limit reached (retry in {wait / 3600:.1f}h). "
+                                       "The job is marked failed; re-queue it tomorrow, or add an Anthropic key.") from e
+                console.print(f"[dim]groq rate limit, waiting {wait:.0f}s[/]")
+                time.sleep(wait + 1)
+            except groq.APIStatusError as e:
+                if e.status_code == 413 or attempt == 5:
+                    raise RuntimeError(f"Groq rejected window {n}: {e.status_code} {str(e)[:300]} "
+                                       "(lower scoring.groq.window_chars)") from e
+                time.sleep(5 * (attempt + 1))
+        time.sleep(g.get("pause_sec", 0))
+    return out
+
+
+def ask_claude(transcript_text: str, variants: list[str], cfg: dict) -> list[dict]:
+    sc = cfg["scoring"]
+    user = _request_text(transcript_text, variants, cfg, cfg["clips"]["candidates_per_source"])
 
     client = anthropic.Anthropic()
     with client.beta.messages.stream(

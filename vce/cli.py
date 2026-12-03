@@ -41,11 +41,14 @@ def process(url: str,
     _table(clips)
 
 
-def _process(url: str, rights: str, campaign_id: str | None, variant: str, top: int | None,
+def _process(url: str, rights: str, campaign_id: str | None, variant: str | list[str], top: int | None,
              title: str = "") -> list[dict]:
     cfg = config.load()
     src = ingest.ingest(url, rights_basis=rights, campaign_id=campaign_id, title=title)
-    variants = list(cfg["clips"]["variants"]) if variant == "both" else [variant]
+    if isinstance(variant, list):
+        variants = variant
+    else:
+        variants = list(cfg["clips"]["variants"]) if variant == "both" else [variant]
     scored = virality_scorer.score(src.source_id, variants)
     keep = [c for c in scored if c["virality_score"] >= cfg["clips"]["min_virality_score"]]
     keep = keep[: top or cfg["clips"]["render_top_n"]]
@@ -69,13 +72,15 @@ def run(max_jobs: int = typer.Option(2, help="episodes to process this run"),
     q = b44.queue()
     campaigns = {c["id"]: c for c in q.get("campaigns", [])}
     console.print(f"queue: {len(q['queued'])} episode jobs, {len(q['approved'])} approved clips")
+    variants = variants_for_accounts(q.get("accounts", []))
+    console.print(f"making: {', '.join(variants)}")
 
     for job in q["queued"][:max_jobs]:
         camp = campaigns.get(job.get("campaign_id") or "", {})
         rights = camp.get("rights_basis") or "campaign"
         top = int(camp.get("clips_per_episode") or config.load()["clips"]["render_top_n"])
         try:
-            clips = _process(job["source_url"], rights, job.get("campaign_id"), "both", top, job.get("source_title", ""))
+            clips = _process(job["source_url"], rights, job.get("campaign_id"), variants, top, job.get("source_title", ""))
             for c in clips:
                 url = storage.upload(Path(c["render_path"]))
                 db.upsert("clips", "clip_id", {"clip_id": c["clip_id"], "render_url": url})
@@ -93,6 +98,17 @@ def run(max_jobs: int = typer.Option(2, help="episodes to process this run"),
     removed = storage.cleanup(21)
     if removed:
         console.print(f"cleaned {removed} old renders")
+
+
+def variants_for_accounts(accounts: list[dict]) -> list[str]:
+    """Only make clip lengths that a connected account can post (e.g. no TikTok account on the
+    free Upload-Post plan → skip the 61-75s TikTok cut). No accounts yet → make both."""
+    from .publisher import VARIANT_PLATFORMS
+
+    platforms = {a.get("platform") for a in accounts if a.get("pipeline_account_id")}
+    if not platforms:
+        return list(config.load()["clips"]["variants"])
+    return [v for v in config.load()["clips"]["variants"] if set(VARIANT_PLATFORMS[v]) & platforms]
 
 
 @app.command()

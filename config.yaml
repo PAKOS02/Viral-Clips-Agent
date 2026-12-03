@@ -41,8 +41,18 @@ clips:
 
 # ── LLM scorer ───────────────────────────────────────────────
 scoring:
+  # auto = Claude when ANTHROPIC_API_KEY is set, otherwise the free Groq model. Override with env SCORER.
+  provider: auto
   model: claude-opus-5-5
   effort: medium
+  groq:                          # free tier: 8K tokens/min, 200K tokens/day (about 2 long episodes a day)
+    model: openai/gpt-oss-120b
+    reasoning_effort: medium
+    window_chars: 12000          # about 8 minutes of speech per request (about 3K tokens)
+    overlap_sec: 90              # windows overlap so moments on a boundary are not lost
+    candidates_per_window: 3
+    max_completion_tokens: 3500
+    pause_sec: 20                # spacing between requests to stay under the per-minute cap
   weights:                     # combined into virality_score
     hook_strength: 0.35        # first 3 seconds stop the scroll
     emotional_tension: 0.25

@@ -39,7 +39,7 @@ jobs:
         id: cfg
         run: |
           missing=""
-          for v in BASE44_APP_URL PIPELINE_API_KEY ANTHROPIC_API_KEY GROQ_API_KEY; do
+          for v in BASE44_APP_URL PIPELINE_API_KEY GROQ_API_KEY; do   # ANTHROPIC_API_KEY optional: without it the free Groq model picks clips
             [ -z "${!v}" ] && missing="$missing $v"
           done
           if [ -n "$missing" ]; then

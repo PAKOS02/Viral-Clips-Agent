@@ -8,7 +8,7 @@ What runs where:
 | Rendered MP4s | GitHub Release `renders` in this repo | **free** |
 | Dashboard, approvals, bounty alerts | Base44 app: https://lurking-clip-flow-engine.base44.app | your Base44 plan |
 | Transcription | Groq Whisper API | **free tier** (about 8 hours of audio/day) |
-| Choosing the clips | Claude API (`claude-opus-5-5`) | about $0.20–0.40 per episode (prepaid credit, $5 minimum) |
+| Choosing the clips | free Groq model, or Claude (`claude-opus-5-5`) once you add a key: about $0.20–0.40 per episode | **free** to start |
 | Posting | Upload-Post | **free: 10 uploads/month, YouTube + Instagram only.** TikTok needs Basic ($24/mo). |
 
 You don't keep anything open. GitHub runs the job on its servers, Base44 runs the dashboard, and you approve clips from your phone.

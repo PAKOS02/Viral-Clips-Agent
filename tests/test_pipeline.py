@@ -135,3 +135,65 @@ def test_ingest_refuses_without_rights():
     from vce import ingest
     with pytest.raises(ValueError):
         ingest.ingest("https://example.com/v", rights_basis="")
+
+
+def test_groq_windows_cover_transcript_with_overlap():
+    words = words_for(1800)                       # 30 minutes
+    wins = virality_scorer.transcript_windows(words, 3000, 60)
+    assert len(wins) > 3
+    assert wins[0][0] is words[0] and wins[-1][-1] is words[-1]
+    for a, b in zip(wins, wins[1:]):
+        assert b[0]["s"] < a[-1]["e"]            # overlap
+        assert a[-1]["e"] - b[0]["s"] <= 70
+
+
+def test_provider_auto(monkeypatch):
+    cfg = config.load()
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.setenv("SCORER", "")
+    assert virality_scorer.scorer_provider(cfg) == "groq"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    assert virality_scorer.scorer_provider(cfg) == "claude"
+
+
+def test_groq_scoring_merges_windows(monkeypatch):
+    """Fake Groq client: every window returns one candidate; scoring must merge, snap and dedupe."""
+    import types
+
+    import groq
+
+    calls = []
+
+    class FakeCompletions:
+        def create(self, **kw):
+            calls.append(kw)
+            assert kw["response_format"]["json_schema"]["strict"] is True
+            text = kw["messages"][0]["content"]
+            first = float(text.split("<transcript>\n[")[1].split("]")[0])
+            cand = {"variant": "shorts_reels", "start_time": first + 5, "end_time": first + 50,
+                    "hook_strength": 80, "emotional_tension": 70, "information_density": 70,
+                    "standalone_completeness": 75, "hook_overlay_text": "x", "title": "t", "description": "d",
+                    "hashtags": ["a"], "broll_keywords": ["b"], "emphasis_words": ["c"], "reasoning": "r"}
+            msg = types.SimpleNamespace(content=json.dumps({"candidates": [cand]}))
+            return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg)])
+
+    class FakeGroq:
+        def __init__(self, **kw):
+            self.chat = types.SimpleNamespace(completions=FakeCompletions())
+
+    monkeypatch.setattr(groq, "Groq", FakeGroq)
+    cfg = config.load()
+    cfg["scoring"]["groq"]["pause_sec"] = 0
+    words = words_for(1200)
+    raw = virality_scorer.ask_groq(words, ["shorts_reels"], cfg)
+    assert len(raw) == len(calls) > 1
+    snapped = [virality_scorer.snap(c, words, 30, 58) for c in raw]
+    assert all(s and 30 <= s["end_time"] - s["start_time"] <= 58 for s in snapped)
+
+
+def test_variants_follow_connected_accounts():
+    from vce import cli
+    acc = [{"platform": "youtube_shorts", "pipeline_account_id": "p"}, {"platform": "instagram_reels", "pipeline_account_id": "p"}]
+    assert cli.variants_for_accounts(acc) == ["shorts_reels"]
+    assert set(cli.variants_for_accounts(acc + [{"platform": "tiktok", "pipeline_account_id": "p"}])) == {"tiktok_rewards", "shorts_reels"}
+    assert len(cli.variants_for_accounts([])) == 2

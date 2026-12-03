@@ -91,7 +91,12 @@ def check_keys(env: dict[str, str]) -> None:
         return bool(env.get(k, "").strip())
 
     ant_ok = has("ANTHROPIC_API_KEY") or bool(shutil.which("ant") and "(active)" in run(["ant", "auth", "status"]))
-    add(OK if ant_ok else FAIL, "LLM (Anthropic)", "configured" if ant_ok else "set ANTHROPIC_API_KEY or `ant auth login`")
+    if ant_ok:
+        add(OK, "Clip picker", "Claude (claude-opus-5-5)")
+    elif has("GROQ_API_KEY"):
+        add(OK, "Clip picker", "free Groq model (add ANTHROPIC_API_KEY later for better picks)")
+    else:
+        add(FAIL, "Clip picker", "set GROQ_API_KEY (free) or ANTHROPIC_API_KEY")
 
     backend = env.get("TRANSCRIBE_BACKEND", "groq")
     need = {"groq": "GROQ_API_KEY", "openai": "OPENAI_API_KEY"}.get(backend)

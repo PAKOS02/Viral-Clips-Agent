@@ -8,7 +8,7 @@ Base44 (discovers episodes) → GitHub Actions every 3h: download → Groq Whisp
 → you tap Approve → next run schedules it on Upload-Post → views flow back → cap alerts
 ```
 
-**Going live: [docs/GO-LIVE.md](docs/GO-LIVE.md)** (free tier, about 30 minutes of setup)
+**Start free: [docs/FREE-START.md](docs/FREE-START.md)** (€0, about 30 minutes). Full setup: [docs/GO-LIVE.md](docs/GO-LIVE.md)
 Install and architecture details: [docs/SETUP.md](docs/SETUP.md)
 
 ## Run locally
