@@ -53,7 +53,7 @@ scoring:
 
 # ── Transcription ────────────────────────────────────────────
 transcription:
-  backend: ${TRANSCRIBE_BACKEND}   # groq | local | openai
+  backend: ${TRANSCRIBE_BACKEND}   # groq | local
   language: auto
   word_timestamps: true
   vad_filter: true
@@ -71,7 +71,7 @@ render:
   loudness_lufs: -14               # platform loudness target
 
 reframe:
-  detector: mediapipe
+  detector: yunet                  # OpenCV YuNet, model in assets/models/
   sample_fps: 5                    # face detection rate; smoothed between samples
   smoothing: 0.85                  # EMA on crop center (higher = steadier camera)
   layouts:
@@ -81,7 +81,7 @@ reframe:
 
 captions:
   style: word_by_word_pop          # one highlighted word at a time
-  font: Montserrat ExtraBold
+  font: Montserrat Thin ExtraBold   # full name inside assets/fonts/Montserrat-ExtraBold.ttf (fontsource build)
   font_size: 82
   primary_color: "&H00FFFFFF"
   highlight_color: "&H0000E5FF"    # ASS BGR: yellow
@@ -137,13 +137,13 @@ publishing:
     youtube_shorts: ["11:00-14:00", "17:00-22:00"]
     instagram_reels: ["08:00-10:00", "18:00-22:00"]
   never_repost_same_file: true
+  disclose_paid_partnership: true   # campaign clips are paid promotion: mark them (FTC / platform rules)
 
 # ── Base44 bridge ────────────────────────────────────────────
 base44:
-  app_id: ${BASE44_APP_ID}
-  webhook_url: ${BASE44_WEBHOOK_URL}
-  events: [clip.scored, clip.rendered, clip.scheduled, clip.published, clip.stats]
+  app_url: ${BASE44_APP_URL}
   stats_poll_hours: 6
+  # app_url, PIPELINE_API_KEY come from .env / GitHub secrets
   bounty:
     default_cap_usd: 200
     alert_at_pct: 85

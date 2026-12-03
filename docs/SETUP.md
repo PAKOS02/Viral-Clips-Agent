@@ -22,7 +22,7 @@ This guide covers what to install, which keys to get, and how the pipeline talks
 | yt-dlp | latest (update weekly) | download sources | `pip install -U yt-dlp` (in venv) | same | same |
 | Deno or Node | any recent | yt-dlp needs a JS runtime for YouTube signature solving | `curl -fsSL https://deno.land/install.sh \| sh` | `brew install deno` | `winget install DenoLand.Deno` |
 | faster-whisper | ≥ 1.1 | local word-level transcription | `pip install faster-whisper` | same | same |
-| mediapipe + opencv | ≥ 0.10 / ≥ 4.9 | face detection for 9:16 reframing | `pip install mediapipe opencv-python-headless` | same | same |
+| opencv | ≥ 4.9 | YuNet face detection for 9:16 reframing (model ships in `assets/models/`) | `pip install opencv-python-headless` | same | same |
 | Fonts | Montserrat ExtraBold / Komika / The Bold Font | caption look | drop `.ttf` into `assets/fonts/` | same | same |
 
 Then:
@@ -69,6 +69,8 @@ Copy `.env.example` → `.env` and fill these in. ★ = required for an MVP.
 | **Upload-Post** | paid, per profile | ✅ | ✅ | ✅ | Easiest: uses their audited apps, one API key, simple `upload_videos` endpoint. Best for getting live this week. |
 | **Late** (getlate.dev) | paid | ✅ | ✅ | ✅ | Similar to Upload-Post, with good scheduling and analytics endpoints. |
 
+Chosen: **Upload-Post**. Its free plan allows 10 uploads/month on YouTube and Instagram; TikTok requires Basic ($24/mo). Upload endpoint `POST https://api.upload-post.com/api/upload`, header `Authorization: Apikey <key>`.
+
 Recommendation: **start on Upload-Post or Late** (live in an hour). Move to self-hosted Postiz once volume justifies it and your TikTok app has passed audit.
 
 - [ ] `PUBLISHER=upload_post|late|postiz` plus the matching key/URL in `.env`
@@ -87,28 +89,23 @@ Recommendation: **start on Upload-Post or Late** (live in an hour). Move to self
 
 ---
 
-## 3. Base44 integration (webhook bridge)
+## 3. Base44 integration
 
-**Entities** (schemas in `base44/entities/*.json`):
+**App:** "Viral Clip Engine", https://lurking-clip-flow-engine.base44.app (app id `6b11bd5e6a488b2bf1a50b8b`).
 
-| Entity | Key fields |
+It's a **pull model**: the pipeline calls the app, and nothing on the pipeline side has to be reachable from the internet. Every call sends `Authorization: Bearer <PIPELINE_API_KEY>`, matching the app secret of the same name.
+
+| Route | Used for |
 |---|---|
-| `Campaign` | name, platform (whop/clipping/direct), source_channels[], rpm_per_1k, **bounty_cap_usd (200)**, rights_basis, brief_url, status |
-| `Clip` | clip_id, campaign_id, source_url, start/end, duration, virality_score, title, hook, hashtags, render_url, status (`scored→rendered→awaiting_approval→approved→scheduled→published→capped→recycled`), per-platform post IDs, views, est_earnings_usd |
-| `Account` | handle, platform, niche, daily_cap, last_post_at, publisher_profile_id, health |
+| `GET /api/pipeline/queue` | queued episode jobs, approved clips, connected accounts, active campaigns, last 14 days of posts |
+| `POST /api/pipeline/clips` | `rendered` (with `parent_clip_id` = the episode job, which creates a child Clip and sends the Telegram approval), `job_done`, `failed`, `posted` |
+| `POST /api/pipeline/metrics` | views/likes. Base44 computes bounty earned, alerts at the campaign threshold, and marks `capped` at 100% |
+| `POST /api/pipeline/heartbeat` | run health, shown on the Pipeline page |
+| `GET /api/approve?token=…` | the one-tap Approve/Reject links in Telegram (signed, valid 7 days) |
 
-**Direction 1: pipeline → Base44** (`base44_sync.py`):
-`POST BASE44_WEBHOOK_URL` with `{event, clip, signature}`. Events are `clip.scored`, `clip.rendered`, `clip.scheduled`, `clip.published`, `clip.stats`. The Base44 function upserts the `Clip` record, and its workflows then:
-- send a Telegram/WhatsApp approval message with the preview URL plus ✅/❌ buttons when a clip is `rendered`
-- alert you when `est_earnings_usd ≥ 0.85 × bounty_cap_usd`, and mark the clip `capped` at 100%
-- re-queue top performers (score > X, views > Y) after N days as `recycled` variants (new hook/caption, never the same file)
+**Entities:** `Campaign` (source feed, rights_basis, bounty cap and rate, alert %, required_tags, auto_approve), `Clip` (status flow `queued → processed` for episode jobs; `rendering → pending_approval → approved → posted → capped` for clips), `Account` (platform, handle, `pipeline_account_id` = Upload-Post profile), `PipelineEvent` (activity log). Source discovery is a Base44 workflow that runs hourly over each campaign's RSS/YouTube feed.
 
-**Direction 2: Base44 → pipeline** (tiny FastAPI receiver, `vce/server.py`, built in Phase 2):
-`POST /sources` (new URL or campaign brief), `POST /clips/{id}/approve`, `POST /clips/{id}/reject`. Expose it with Cloudflare Tunnel or Tailscale Funnel so you never open ports on your VPS.
-
-The Base44 MCP server is already connected to this Claude Code session. In Phase 2 I can create the app, entities and the `clipIngest` function for you directly.
-
----
+`base44/entities/*.json` in this repo is the original Phase 1 sketch. The live schemas are in the Base44 app.
 
 ## 4. Claude Code MCP servers and slash commands
 

@@ -1,0 +1,98 @@
+name: Clip engine
+
+# Free 24/7 runner: GitHub-hosted Linux machines are free and unlimited for public repositories.
+# Every 3 hours: process queued episodes from Base44, schedule approved clips, refresh views.
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+    inputs:
+      max_jobs:
+        description: "Episodes to process this run"
+        default: "2"
+      publish_live:
+        description: "Schedule approved clips on Upload-Post"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write   # upload rendered clips to the 'renders' release
+
+concurrency:
+  group: clip-engine
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      BASE44_APP_URL: ${{ vars.BASE44_APP_URL }}
+      PIPELINE_API_KEY: ${{ secrets.PIPELINE_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      UPLOAD_POST_API_KEY: ${{ secrets.UPLOAD_POST_API_KEY }}
+      TRANSCRIBE_BACKEND: groq
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Check configuration
+        id: cfg
+        run: |
+          missing=""
+          for v in BASE44_APP_URL PIPELINE_API_KEY ANTHROPIC_API_KEY GROQ_API_KEY; do
+            [ -z "${!v}" ] && missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice::Skipping run, not configured yet:$missing (see docs/GO-LIVE.md)"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.ready == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.cfg.outputs.ready == 'true'
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install ffmpeg and deno
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          curl -fsSL https://deno.land/install.sh | sh -s -- -y >/dev/null
+          echo "$HOME/.deno/bin" >> "$GITHUB_PATH"
+
+      - name: Install Python packages
+        if: steps.cfg.outputs.ready == 'true'
+        run: pip install -r requirements.txt
+
+      - name: yt-dlp cookies (optional)
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          COOKIES: ${{ secrets.YTDLP_COOKIES }}
+        run: |
+          if [ -n "$COOKIES" ]; then
+            printf '%s' "$COOKIES" > "$RUNNER_TEMP/cookies.txt"
+            echo "YTDLP_COOKIES_FILE=$RUNNER_TEMP/cookies.txt" >> "$GITHUB_ENV"
+          fi
+
+      - name: Run pipeline
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          live="${{ github.event.inputs.publish_live }}"
+          flag="--publish-live"
+          [ "$live" = "false" ] && flag="--no-publish-live"
+          [ -z "$UPLOAD_POST_API_KEY" ] && flag="--no-publish-live"
+          python -m vce.cli run --max-jobs "${{ github.event.inputs.max_jobs || '2' }}" $flag
+
+      - name: Keep logs
+        if: always() && steps.cfg.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ github.run_id }}
+          path: data/logs/
+          retention-days: 7
+          if-no-files-found: ignore

@@ -76,9 +76,9 @@ def check_system() -> None:
 
 
 def check_python_pkgs() -> None:
-    for mod, label in [("yt_dlp", "yt-dlp"), ("faster_whisper", "faster-whisper"), ("mediapipe", "mediapipe"),
+    for mod, label in [("yt_dlp", "yt-dlp"), ("faster_whisper", "faster-whisper"), 
                        ("cv2", "opencv"), ("anthropic", "anthropic"), ("yaml", "pyyaml"), ("httpx", "httpx"),
-                       ("groq", "groq"), ("fastapi", "fastapi")]:
+                       ("groq", "groq")]:
         try:
             m = importlib.import_module(mod)
             add(OK, label, getattr(m, "__version__", None) or getattr(getattr(m, "version", None), "__version__", "installed"))
@@ -97,14 +97,14 @@ def check_keys(env: dict[str, str]) -> None:
     need = {"groq": "GROQ_API_KEY", "openai": "OPENAI_API_KEY"}.get(backend)
     add(OK if (need is None or has(need)) else FAIL, "Transcription", f"{backend}" + (f" (needs {need})" if need and not has(need) else ""))
 
-    pub = env.get("PUBLISHER", "upload_post")
-    pub_keys = {"upload_post": ["UPLOAD_POST_API_KEY"], "late": ["LATE_API_KEY"], "postiz": ["POSTIZ_URL", "POSTIZ_API_KEY"]}.get(pub, [])
-    missing = [k for k in pub_keys if not has(k)]
-    add(FAIL if missing else OK, "Publisher", f"{pub}" + (f" (missing {missing})" if missing else ""))
-
-    b44 = [k for k in ("BASE44_APP_ID", "BASE44_WEBHOOK_URL", "BASE44_WEBHOOK_SECRET") if not has(k)]
-    add(WARN if b44 else OK, "Base44 bridge", "configured" if not b44 else f"missing {b44} (created in Phase 2)")
-    add(OK if has("PEXELS_API_KEY") else WARN, "Pexels B-roll", "configured" if has("PEXELS_API_KEY") else "optional, not set")
+    add(OK if has("UPLOAD_POST_API_KEY") else WARN, "Upload-Post",
+        "configured" if has("UPLOAD_POST_API_KEY") else "not set: rendering works, publishing is skipped")
+    b44 = [k for k in ("BASE44_APP_URL", "PIPELINE_API_KEY") if not has(k)]
+    add(WARN if b44 else OK, "Base44 bridge", "configured" if not b44 else f"missing {b44} (needed for `run`, not for `process`)")
+    gh = [k for k in ("GITHUB_TOKEN", "GITHUB_REPOSITORY") if not has(k)]
+    add(WARN if gh else OK, "Render storage", "GitHub Releases" if not gh else f"missing {gh} (automatic in GitHub Actions)")
+    model = ROOT / "assets/models/face_detection_yunet_2023mar.onnx"
+    add(OK if model.exists() else FAIL, "Face model", "YuNet present" if model.exists() else "assets/models/face_detection_yunet_2023mar.onnx missing")
 
 
 def main() -> int:
