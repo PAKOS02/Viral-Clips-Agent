@@ -4,7 +4,7 @@ What runs where:
 
 | Piece | Where | Cost |
 |---|---|---|
-| Pipeline (download → transcribe → Claude picks clips → render) | GitHub Actions, every 3 hours | **free** (public repo) |
+| Pipeline (download → transcribe → AI picks clips → render) | GitHub Actions, every 3 hours | **free** (public repo) |
 | Rendered MP4s | GitHub Release `renders` in this repo | **free** |
 | Dashboard, approvals, bounty alerts | Base44 app: https://lurking-clip-flow-engine.base44.app | your Base44 plan |
 | Transcription | Groq Whisper API | **free tier** (about 8 hours of audio/day) |
@@ -19,8 +19,8 @@ You don't keep anything open. GitHub runs the job on its servers, Base44 runs th
 
 | Key | Where to get it | Put it in |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | platform.claude.com → API keys. Add $5 credit. | GitHub secret |
 | `GROQ_API_KEY` | console.groq.com → API Keys (free) | GitHub secret |
+| `ANTHROPIC_API_KEY` *(optional, later)* | platform.claude.com → API keys, $5 credit. Better clip picking; used automatically when set. | GitHub secret |
 | `UPLOAD_POST_API_KEY` | app.upload-post.com → API Keys (free plan) | GitHub secret |
 | `PIPELINE_API_KEY` | **make one up**: a long random string, e.g. from a password manager | GitHub secret **and** Base44 secret (same value) |
 | `TELEGRAM_BOT_TOKEN` | Telegram → @BotFather → `/newbot` | Base44 secret |
@@ -28,7 +28,7 @@ You don't keep anything open. GitHub runs the job on its servers, Base44 runs th
 
 ## 2. GitHub (this repo)
 Settings → Secrets and variables → Actions:
-- **Secrets**: `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `UPLOAD_POST_API_KEY`, `PIPELINE_API_KEY`
+- **Secrets**: `GROQ_API_KEY`, `UPLOAD_POST_API_KEY`, `PIPELINE_API_KEY` (later, optionally, `ANTHROPIC_API_KEY`)
 - **Variables**: `BASE44_APP_URL` = `https://lurking-clip-flow-engine.base44.app`
 - Optional secret `YTDLP_COOKIES`: contents of a cookies.txt export, only if YouTube blocks downloads (see below)
 

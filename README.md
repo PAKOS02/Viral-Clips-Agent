@@ -3,7 +3,7 @@
 Turns long-form podcasts and videos you have rights to clip (bounty campaigns, licensed or your own) into high-retention 9:16 clips, and schedules them across TikTok, YouTube Shorts and Instagram Reels. Base44 is the control center: campaigns, approvals, view tracking, $200 bounty-cap alerts.
 
 ```
-Base44 (discovers episodes) → GitHub Actions every 3h: download → Groq Whisper → Claude picks moments
+Base44 (discovers episodes) → GitHub Actions every 3h: download → Groq Whisper → Groq (free) or Claude picks moments
 → reframe 9:16 + captions + hook + zooms → GitHub Release → Base44 "pending approval" + Telegram
 → you tap Approve → next run schedules it on Upload-Post → views flow back → cap alerts
 ```
