@@ -1,0 +1,18 @@
+{
+  "name": "Account",
+  "type": "object",
+  "properties": {
+    "handle": {"type": "string"},
+    "platform": {"type": "string", "enum": ["tiktok", "youtube_shorts", "instagram_reels"]},
+    "niche": {"type": "string"},
+    "publisher_profile_id": {"type": "string", "description": "Profile/integration ID in Upload-Post, Late or Postiz"},
+    "daily_cap": {"type": "number", "default": 4},
+    "posts_today": {"type": "number", "default": 0},
+    "last_post_at": {"type": "string", "format": "date-time"},
+    "followers": {"type": "number"},
+    "creator_rewards_eligible": {"type": "boolean", "default": false},
+    "health": {"type": "string", "enum": ["healthy", "warning", "restricted"], "default": "healthy"},
+    "active": {"type": "boolean", "default": true}
+  },
+  "required": ["handle", "platform"]
+}

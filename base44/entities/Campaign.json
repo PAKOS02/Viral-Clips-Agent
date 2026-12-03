@@ -1,0 +1,21 @@
+{
+  "name": "Campaign",
+  "type": "object",
+  "properties": {
+    "name": {"type": "string"},
+    "platform": {"type": "string", "enum": ["whop", "clipping", "direct_deal", "own_content", "other"], "description": "Where the bounty/brief comes from"},
+    "brief_url": {"type": "string"},
+    "source_channels": {"type": "array", "items": {"type": "string"}, "description": "Channel/playlist URLs this campaign permits clipping"},
+    "rights_basis": {"type": "string", "enum": ["campaign", "license", "own"], "default": "campaign"},
+    "rpm_per_1k_usd": {"type": "number", "description": "Payout per 1,000 views"},
+    "bounty_cap_usd": {"type": "number", "default": 200, "description": "Max payout per clip"},
+    "min_views_for_payout": {"type": "number"},
+    "allowed_platforms": {"type": "array", "items": {"type": "string", "enum": ["tiktok", "youtube_shorts", "instagram_reels"]}},
+    "required_tags": {"type": "array", "items": {"type": "string"}, "description": "Hashtags/mentions the brief requires"},
+    "budget_remaining_usd": {"type": "number"},
+    "ends_at": {"type": "string", "format": "date"},
+    "status": {"type": "string", "enum": ["active", "paused", "ended"], "default": "active"},
+    "notes": {"type": "string"}
+  },
+  "required": ["name", "rights_basis"]
+}

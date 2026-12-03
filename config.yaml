@@ -1,0 +1,153 @@
+# Viral Clip Engine configuration
+# Secrets live in .env. This file holds behaviour only.
+
+project:
+  db_path: data/vce.db
+  work_dir: data
+  timezone: Europe/Athens
+
+# ── What we clip ─────────────────────────────────────────────
+niches:
+  - name: business_podcasts
+    keywords: [entrepreneurship, money, startups, sales, mindset]
+    languages: [en]
+
+sources:
+  # Every source MUST carry a rights_basis; ingest refuses anything without one.
+  # rights_basis: campaign | license | own
+  campaigns: []        # filled by Base44 Campaign records via /discover or webhook
+  channels: []         # e.g. {url: https://www.youtube.com/@channel, rights_basis: campaign, campaign_id: c_123}
+  rss_feeds: []
+  poll_interval_min: 60
+  max_source_age_days: 14
+
+# ── Clip targets ─────────────────────────────────────────────
+clips:
+  variants:
+    tiktok_rewards:            # TikTok Creator Rewards needs > 60s
+      min_sec: 61
+      max_sec: 75
+      platforms: [tiktok]
+    shorts_reels:
+      min_sec: 30
+      max_sec: 58
+      platforms: [youtube_shorts, instagram_reels]
+  candidates_per_source: 12    # segments the LLM proposes
+  render_top_n: 5              # rendered per source after scoring
+  min_virality_score: 70       # 1-100, below this never rendered
+  snap_to_sentence: true       # cut points snap to word/sentence boundaries
+  pad_start_ms: 120
+  pad_end_ms: 350
+
+# ── LLM scorer ───────────────────────────────────────────────
+scoring:
+  model: claude-opus-5-5
+  effort: medium
+  weights:                     # combined into virality_score
+    hook_strength: 0.35        # first 3 seconds stop the scroll
+    emotional_tension: 0.25
+    information_density: 0.20
+    standalone_completeness: 0.20
+  require_hook_within_sec: 3
+  output_fields: [start_time, end_time, hook_overlay_text, title, description, hashtags, broll_keywords, reasoning]
+
+# ── Transcription ────────────────────────────────────────────
+transcription:
+  backend: ${TRANSCRIBE_BACKEND}   # groq | local | openai
+  language: auto
+  word_timestamps: true
+  vad_filter: true
+  diarization: false               # enable later for 2-speaker layout decisions
+
+# ── Editing / render ─────────────────────────────────────────
+render:
+  width: 1080
+  height: 1920
+  fps: 30
+  video_codec: libx264             # h264_nvenc if NVIDIA GPU present
+  crf: 20
+  preset: medium
+  audio_bitrate: 192k
+  loudness_lufs: -14               # platform loudness target
+
+reframe:
+  detector: mediapipe
+  sample_fps: 5                    # face detection rate; smoothed between samples
+  smoothing: 0.85                  # EMA on crop center (higher = steadier camera)
+  layouts:
+    one_speaker: center_crop_follow
+    two_speakers: split_screen_stack   # top/bottom when 2 faces apart > 35% frame width
+    no_face: blurred_background_fit
+
+captions:
+  style: word_by_word_pop          # one highlighted word at a time
+  font: Montserrat ExtraBold
+  font_size: 82
+  primary_color: "&H00FFFFFF"
+  highlight_color: "&H0000E5FF"    # ASS BGR: yellow
+  outline: 6
+  max_words_per_line: 3
+  # Safe zone: keep clear of TikTok/Reels UI (top 12%, bottom 22%, right 14%)
+  safe_zone: {top_pct: 12, bottom_pct: 22, left_pct: 6, right_pct: 14}
+  vertical_position_pct: 62        # caption baseline from top
+
+hook_overlay:
+  enabled: true
+  duration_sec: 3.0
+  position: top_safe
+  style: bold_box
+
+# Editorial enhancements (these add the originality that campaigns and algorithms reward)
+enhancements:
+  zoom_cuts:
+    enabled: true
+    every_sec: 4.0
+    scale_range: [1.00, 1.12]
+    on_emphasis_words: true        # punch-in on LLM-flagged emphasis
+  progress_bar:
+    enabled: true
+    height_px: 8
+    color: "#FFD400"
+  broll:
+    enabled: false                 # needs PEXELS_API_KEY
+    max_inserts: 2
+    duration_sec: 2.5
+  color_grade:
+    enabled: true
+    lut: assets/luts/punchy.cube
+    intensity: 0.6
+  speed:
+    factor: 1.0                    # 1.03-1.05 tightens pacing; pitch-preserved via atempo
+    remove_silences_over_ms: 450   # jump-cut dead air
+  music:
+    enabled: false
+    dir: assets/music              # royalty-free / licensed tracks only
+    volume_db: -24
+    duck_under_voice: true
+
+# ── Publishing ───────────────────────────────────────────────
+publishing:
+  provider: ${PUBLISHER}           # upload_post | late | postiz
+  require_approval: true           # Base44 approval gate before scheduling
+  per_account_daily: {min: 3, max: 5}
+  spacing_hours: 3.5
+  jitter_minutes: 25
+  posting_windows:                 # local time, per platform
+    tiktok: ["07:00-09:30", "12:00-14:00", "18:00-23:00"]
+    youtube_shorts: ["11:00-14:00", "17:00-22:00"]
+    instagram_reels: ["08:00-10:00", "18:00-22:00"]
+  never_repost_same_file: true
+
+# ── Base44 bridge ────────────────────────────────────────────
+base44:
+  app_id: ${BASE44_APP_ID}
+  webhook_url: ${BASE44_WEBHOOK_URL}
+  events: [clip.scored, clip.rendered, clip.scheduled, clip.published, clip.stats]
+  stats_poll_hours: 6
+  bounty:
+    default_cap_usd: 200
+    alert_at_pct: 85
+  recycle:
+    enabled: true
+    after_days: 21
+    min_views: 100000

@@ -1,0 +1,12 @@
+.venv/
+.env
+__pycache__/
+*.pyc
+data/**
+!data/**/
+!data/**/.gitkeep
+cookies*.txt
+assets/music/*
+!assets/music/.gitkeep
+assets/broll/*
+!assets/broll/.gitkeep

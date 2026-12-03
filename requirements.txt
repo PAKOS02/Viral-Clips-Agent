@@ -1,0 +1,26 @@
+# core
+pyyaml>=6.0
+python-dotenv>=1.0
+pydantic>=2.7
+httpx>=0.27
+typer>=0.12
+rich>=13.7
+tenacity>=8.3
+
+# ingest
+yt-dlp>=2025.1.1
+feedparser>=6.0
+faster-whisper>=1.1
+groq>=0.11
+
+# scoring
+anthropic>=2.0
+
+# editing
+mediapipe>=0.10.14
+opencv-python-headless>=4.9
+numpy<2.3
+
+# bridge server (Base44 -> pipeline)
+fastapi>=0.115
+uvicorn>=0.30
